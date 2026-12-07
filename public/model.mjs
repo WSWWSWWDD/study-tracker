@@ -58,12 +58,13 @@ export function manualSegment(dateStr, durationMs, now = Date.now()) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
   if (!match || !Number.isFinite(durationMs) || durationMs < MINUTE || durationMs > 24 * HOUR) return null;
   const dayStart = +new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 0, 0, 0, 0);
+  if (dayStart > now) return null;
   const dayEnd = +new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1, 0, 0, 0, 0);
   const isToday = now >= dayStart && now < dayEnd;
   let start;
   if (isToday) {
     const end = Math.min(now, dayEnd);
-    start = Math.max(dayStart, end - durationMs);
+    start = Math.max(0, end - durationMs);
   } else {
     const noon = dayStart + 12 * HOUR;
     start = Math.max(dayStart, Math.min(noon, dayEnd - durationMs));

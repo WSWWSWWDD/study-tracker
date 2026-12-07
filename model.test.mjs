@@ -165,6 +165,11 @@ test('adding a manual session updates totals and keeps sessions sorted newest fi
   assert.deepEqual(state.sessions.map(s => s.id), ['wed', 'tue']);
   assert.deepEqual(totals(state, wed), { total: 2 * HOUR, act: 90 * 60_000 });
   assert.ok(validState(state));
+
+  assert.equal(manualSegment('2026-12-10', 30 * 60_000, wed), null);
+  const earlyMorning = +new Date(2026, 11, 9, 0, 30);
+  const earlySeg = manualSegment('2026-12-09', 2 * HOUR, earlyMorning);
+  assert.ok(earlySeg && earlySeg[1] <= earlyMorning && earlySeg[1] - earlySeg[0] === 2 * HOUR);
 });
 
 test('resizeSegments trims from the end and handles empty/invalid inputs safely', () => {

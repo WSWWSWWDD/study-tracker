@@ -162,6 +162,7 @@ function openSessionDialog(mode, session = null) {
   dialogMode = mode;
   editId = session ? session.id : null;
   $('session-error').hidden = true;
+  $('session-date').max = localDateString(Date.now());
   if (mode === 'add') {
     $('session-dialog-title').textContent = 'Log study session';
     $('session-dialog-hint').textContent = 'Studied without the timer? Add it to your week.';
@@ -282,7 +283,7 @@ $('session-form').addEventListener('submit', event => {
   }
   const dateStr = $('session-date').value;
   const seg = manualSegment(dateStr, durationMs, Date.now());
-  if (!seg) return showError('Choose a valid date.');
+  if (!seg) return showError('Choose today or an earlier date.');
   if (dialogMode === 'add') {
     act({ type: 'add', kind: dialogKind, start: seg[0], durationMs });
     $('session-dialog').close();
