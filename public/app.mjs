@@ -143,7 +143,7 @@ function setFocusView(open) {
   document.querySelector('main').inert = open; document.querySelector('header').inert = open;
   document.body.style.overflow = open ? 'hidden' : '';
   try {
-    if (open) sessionStorage.setItem(FOCUS_KEY, '1');
+    if (open) sessionStorage.setItem(FOCUS_KEY, selectedKind);
     else sessionStorage.removeItem(FOCUS_KEY);
   } catch {}
   $(open ? 'exit-focus' : 'focus-mode').focus();
@@ -187,5 +187,11 @@ setInterval(() => {
     lastMinute = key;
   }
 }, 250);
+try {
+  const kind = sessionStorage.getItem(FOCUS_KEY);
+  if (kind === 'act' || kind === 'general') {
+    selectedKind = state.active?.kind ?? kind;
+    setFocusView(true);
+  }
+} catch {}
 render();
-try { if (sessionStorage.getItem(FOCUS_KEY) === '1') setFocusView(true); } catch {}
