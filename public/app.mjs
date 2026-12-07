@@ -6,8 +6,9 @@ const SEEN_KEY = 'steady-last-seen', KEPT_KEY = 'steady-away-kept';
 const FOCUS_KEY = 'steady-focus-view';
 let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
 let dialogMode = 'add', editId = null, editOriginalDate = '', editOriginalMins = 0, activeDialogId = null, dialogKind = 'general';
-let keptId = null;
-try { keptId = localStorage.getItem(KEPT_KEY); } catch {}
+function parseKept(raw) { try { const kept = JSON.parse(raw); return kept && typeof kept.id === 'string' && Number.isFinite(kept.ms) ? kept : null; } catch { return null; } }
+let kept = null;
+try { kept = parseKept(localStorage.getItem(KEPT_KEY)); } catch {}
 let storageOK = true, corruptStorage = false, lastToggle = 0, lastSeenWrite = 0, awayFrom = null, awayId = null, awayAnswered = false;
 function localDateString(timestamp = Date.now()) {
   const d = new Date(timestamp);
@@ -85,7 +86,8 @@ function renderClock(now = Date.now()) {
   $('toggle-timer').disabled = $('focus-toggle').disabled = corruptStorage;
   $('finish-timer').hidden = $('focus-finish').hidden = !state.active;
   $('finish-timer').disabled = $('focus-finish').disabled = corruptStorage;
-  const showRunaway = Boolean(state.active) && elapsed >= 2 * HOUR && state.active.id !== keptId && awayFrom === null;
+  const sinceKept = kept && state.active && kept.id === state.active.id ? elapsed - kept.ms : elapsed;
+  const showRunaway = Boolean(state.active) && sinceKept >= 2 * HOUR && awayFrom === null;
   $('runaway-banner').hidden = !showRunaway;
   if (showRunaway) {
     $('runaway-text').textContent = `Timer is at ${friendly(elapsed)} — forgot to stop?`;
@@ -345,8 +347,8 @@ function checkAway() {
 }
 $('keep-away').addEventListener('click', () => {
   awayAnswered = true;
-  keptId = awayId;
-  try { localStorage.setItem(KEPT_KEY, keptId); } catch {}
+  kept = state.active && state.active.id === awayId ? { id: awayId, ms: duration(state.active, Date.now()) } : null;
+  try { if (kept) localStorage.setItem(KEPT_KEY, JSON.stringify(kept)); } catch {}
   $('away-dialog').close();
   renderClock();
 });
@@ -362,7 +364,7 @@ $('stop-away').addEventListener('click', () => {
 $('away-dialog').addEventListener('cancel', event => event.preventDefault());
 $('away-dialog').addEventListener('close', () => { const answered = awayAnswered; awayFrom = awayId = null; if (answered) markSeen(Date.now(), true); });
 window.addEventListener('storage', event => {
-  if (event.key === KEPT_KEY) { keptId = event.newValue; return renderClock(); }
+  if (event.key === KEPT_KEY) { kept = parseKept(event.newValue); return renderClock(); }
   if (event.key === SEEN_KEY && awayFrom !== null && Number(event.newValue) > awayFrom) { awayAnswered = true; return $('away-dialog').close(); }
   if (event.key !== KEY) return;
   state = readState();
