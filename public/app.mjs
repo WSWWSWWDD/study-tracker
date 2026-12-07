@@ -1,9 +1,10 @@
-import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, clock, friendly } from './model.mjs';
+import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, awayToConfirm, clock, friendly } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'steady-study-v1';
+const SEEN_KEY = 'steady-last-seen';
 let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
-let storageOK = true, corruptStorage = false;
+let storageOK = true, corruptStorage = false, lastToggle = 0, lastSeenWrite = 0, awayFrom = null;
 function warning(message) { $('storage-warning').hidden = false; $('storage-warning').textContent = message; }
 function readState() {
   try {
@@ -38,6 +39,9 @@ function act(action) {
   render();
 }
 function toggle() {
+  const now = Date.now();
+  if (now - lastToggle < 600) return;
+  lastToggle = now;
   if (!state.active) act({ type: 'start', kind: selectedKind });
   else act({ type: state.active.runningSince === null ? 'resume' : 'pause' });
 }
@@ -173,11 +177,51 @@ $('export').addEventListener('click', () => {
   const link = document.createElement('a'); link.href = url; link.download = `steady-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
 });
-window.addEventListener('storage', event => { if (event.key === KEY) { state = readState(); render(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (storageOK) state = readState(); render(); } });
+function markSeen(now = Date.now(), force = false) {
+  if (!storageOK || awayFrom !== null || (!force && now - lastSeenWrite < 15_000)) return;
+  lastSeenWrite = now;
+  try { localStorage.setItem(SEEN_KEY, String(now)); } catch {}
+}
+function checkAway() {
+  if (corruptStorage || !storageOK || awayFrom !== null) return;
+  let lastSeen = NaN;
+  try { lastSeen = Number(localStorage.getItem(SEEN_KEY)); } catch {}
+  const away = awayToConfirm(state, lastSeen);
+  if (!away) return;
+  awayFrom = lastSeen;
+  const left = new Date(lastSeen).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  $('away-copy').textContent = `Your ${state.active.kind === 'act' ? 'ACT practice' : 'general study'} timer kept running for ${friendly(away)} after Steady was last open (${left}). Should that time count?`;
+  $('stop-away').textContent = `Stop it at ${new Date(lastSeen).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  leaveFocus();
+  $('away-dialog').showModal();
+}
+$('keep-away').addEventListener('click', () => $('away-dialog').close());
+$('stop-away').addEventListener('click', () => {
+  const at = awayFrom;
+  $('away-dialog').close();
+  act({ type: 'pause', at });
+  toast('Time away removed. Resume or finish when you’re ready.');
+});
+$('away-dialog').addEventListener('close', () => { awayFrom = null; markSeen(Date.now(), true); });
+window.addEventListener('storage', event => {
+  if (event.key !== KEY) return;
+  state = readState();
+  if (awayFrom !== null && state.active?.runningSince == null) $('away-dialog').close();
+  render();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return markSeen(Date.now(), true);
+  if (storageOK) state = readState();
+  render(); checkAway(); markSeen(Date.now(), true);
+});
+window.addEventListener('pagehide', () => markSeen(Date.now(), true));
 let lastMinute = '';
 setInterval(() => {
   const now = Date.now(); renderClock(now);
+  if (!document.hidden) {
+    if (now - lastSeenWrite > 60_000) checkAway();
+    markSeen(now);
+  }
   const key = `${Math.floor(now / 1000)}-${offset}`;
   if (lastMinute !== key) {
     const range = weekBounds(now, offset);
@@ -187,3 +231,5 @@ setInterval(() => {
   }
 }, 250);
 render();
+checkAway();
+markSeen(Date.now(), true);

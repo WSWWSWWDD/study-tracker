@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState } from './public/model.mjs';
+import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, awayToConfirm } from './public/model.mjs';
 
 test('pause, reload, resume and finish preserve elapsed time without counting pauses', () => {
   let state = transition(emptyState(), { type: 'start', kind: 'act' }, 1_000, 'session-1');
@@ -104,4 +104,26 @@ test('journal entries report the start and elapsed time within the selected week
   assert.deepEqual(journalEntry(session, weekBounds(monday, -1)), { session, start: monday - HOUR, elapsed: HOUR });
   assert.deepEqual(journalEntry(session, weekBounds(monday)), { session, start: monday, elapsed: 2 * HOUR });
   assert.equal(journalEntry(session, weekBounds(monday, 1)), null);
+});
+
+test('a timer left running while the app was closed can be stopped at the moment the student left', () => {
+  const start = +new Date(2026, 11, 8, 20);
+  const left = start + 45 * 60_000, back = left + 14 * HOUR;
+  let state = transition(emptyState(), { type: 'start', kind: 'act' }, start, 'forgotten');
+  assert.equal(awayToConfirm(state, left, back), 14 * HOUR);
+  assert.equal(awayToConfirm(state, left, left + 20 * 60_000), 0);
+  assert.equal(awayToConfirm(transition(state, { type: 'pause' }, left), left, back), 0);
+  assert.equal(awayToConfirm(state, start - HOUR, back), 0);
+  state = transition(state, { type: 'pause', at: left }, back);
+  assert.equal(duration(state.active, back), 45 * 60_000);
+  assert.equal(totals(state, back).act, 45 * 60_000);
+  state = transition(state, { type: 'finish' }, back + HOUR);
+  assert.equal(duration(state.sessions[0]), 45 * 60_000);
+});
+
+test('stopping at an earlier moment never ends before the timer started or after now', () => {
+  const now = +new Date(2026, 11, 9, 12);
+  const state = transition(emptyState(), { type: 'start', kind: 'general' }, now - HOUR, 'a');
+  assert.equal(duration(transition(state, { type: 'pause', at: now - 2 * HOUR }, now).active, now), 0);
+  assert.equal(duration(transition(state, { type: 'finish', at: now + HOUR }, now).sessions[0]), HOUR);
 });

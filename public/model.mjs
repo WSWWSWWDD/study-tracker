@@ -35,9 +35,10 @@ export function totals(state, now = Date.now(), range = weekBounds(now)) {
 }
 export function transition(state, action, now = Date.now(), id = '') {
   const next = structuredClone(state);
+  const stopAt = Number.isFinite(action.at) ? Math.min(action.at, now) : now;
   const pause = () => {
     if (next.active?.runningSince !== null && next.active?.runningSince !== undefined) {
-      next.active.segments.push([next.active.runningSince, Math.max(now, next.active.runningSince)]);
+      next.active.segments.push([next.active.runningSince, Math.max(stopAt, next.active.runningSince)]);
       next.active.runningSince = null;
     }
   };
@@ -58,6 +59,11 @@ export function validState(value) {
   const segment = s => Array.isArray(s) && s.length === 2 && s.every(Number.isFinite) && s[0] >= 0 && s[1] >= s[0];
   const session = s => s && typeof s.id === 'string' && ['general', 'act'].includes(s.kind) && Array.isArray(s.segments) && s.segments.every(segment);
   return value?.version === 1 && Array.isArray(value.sessions) && value.sessions.every(session) && (value.active === null || (session(value.active) && (value.active.runningSince === null || (Number.isFinite(value.active.runningSince) && value.active.runningSince >= 0))));
+}
+export function awayToConfirm(state, lastSeen, now = Date.now(), threshold = HOUR) {
+  const since = state.active?.runningSince;
+  if (since === null || since === undefined || !Number.isFinite(lastSeen) || lastSeen < since || lastSeen > now) return 0;
+  return now - lastSeen >= threshold ? now - lastSeen : 0;
 }
 export function clock(ms) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
