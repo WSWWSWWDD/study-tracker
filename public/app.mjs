@@ -215,7 +215,7 @@ document.addEventListener('visibilitychange', () => {
   if (storageOK) state = readState();
   render(); checkAway(); markSeen(Date.now(), true);
 });
-window.addEventListener('pagehide', () => markSeen(Date.now(), true));
+window.addEventListener('pagehide', () => { if (!document.hidden) markSeen(Date.now(), true); });
 let lastMinute = '';
 setInterval(() => {
   const now = Date.now(); renderClock(now);
