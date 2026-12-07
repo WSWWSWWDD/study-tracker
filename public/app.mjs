@@ -207,6 +207,7 @@ $('stop-away').addEventListener('click', () => {
 });
 $('away-dialog').addEventListener('close', () => { awayFrom = awayId = null; markSeen(Date.now(), true); });
 window.addEventListener('storage', event => {
+  if (event.key === SEEN_KEY && awayFrom !== null && Number(event.newValue) > awayFrom) return $('away-dialog').close();
   if (event.key !== KEY) return;
   state = readState();
   if (awayFrom !== null && (state.active?.id !== awayId || state.active.runningSince == null)) $('away-dialog').close();
