@@ -1,0 +1,12 @@
+{
+  "name": "steady-study-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "check": "node --check public/app.mjs && node --check public/model.mjs && node --check server.mjs"
+  },
+  "engines": { "node": ">=22" }
+}

@@ -1,0 +1,176 @@
+import { HOUR, emptyState, weekBounds, duration, totals, transition, validState, clock, friendly } from './model.mjs';
+
+const $ = id => document.getElementById(id);
+const KEY = 'steady-study-v1';
+let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
+let storageOK = true, corruptStorage = false;
+function warning(message) { $('storage-warning').hidden = false; $('storage-warning').textContent = message; }
+function readState() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return emptyState();
+    const parsed = JSON.parse(raw);
+    if (!validState(parsed)) throw new Error('Invalid study data');
+    return parsed;
+  } catch (error) {
+    if (error instanceof SyntaxError || error.message === 'Invalid study data') {
+      corruptStorage = true;
+      warning('Your saved study data could not be read. Export a backup before continuing. To protect it, changes are disabled until the saved data is recovered or cleared in browser settings.');
+    } else {
+      storageOK = false;
+      warning('This browser is blocking saved data. Your timer works while this page is open, but may be lost on reload. Allow browser storage or use a regular Safari tab.');
+    }
+    return state;
+  }
+}
+state = readState();
+try { localStorage.setItem('steady-storage-check', '1'); localStorage.removeItem('steady-storage-check'); } catch { storageOK = false; warning('Browser storage is unavailable. Your timer works while this page is open, but will not survive reload. Allow storage or use a regular Safari tab.'); }
+if (state.active) selectedKind = state.active.kind;
+function act(action) {
+  if (corruptStorage) return;
+  if (storageOK) state = readState();
+  if (corruptStorage) return;
+  const next = transition(state, action, Date.now(), crypto.randomUUID());
+  if (storageOK) {
+    try { localStorage.setItem(KEY, JSON.stringify(next)); }
+    catch { storageOK = false; warning('Your browser could not save this change. Keep this page open and export a backup before leaving.'); }
+  }
+  state = next;
+  if (state.active) selectedKind = state.active.kind;
+  render();
+}
+function toggle() {
+  if (!state.active) act({ type: 'start', kind: selectedKind });
+  else act({ type: state.active.runningSince === null ? 'resume' : 'pause' });
+}
+function finish() {
+  act({ type: 'finish' });
+  if (state.active) return;
+  leaveFocus();
+  toast('Session saved. A little further than before.');
+}
+function toast(message) { clearTimeout(toastTimeout); $('toast').textContent = message; $('toast').hidden = false; toastTimeout = setTimeout(() => $('toast').hidden = true, 3500); }
+function formatGoal(ms) { const mins = Math.floor(ms / 60_000); return `${Math.floor(mins / 60)}h ${mins % 60}m`; }
+function goal(prefix, ms, target) {
+  const percent = Math.floor(ms / target * 100);
+  $(prefix + '-time').textContent = formatGoal(ms);
+  $(prefix + '-percent').textContent = `${percent}%`;
+  const track = $(prefix + '-progress');
+  track.firstElementChild.style.width = `${Math.min(100, percent)}%`;
+  track.setAttribute('aria-valuenow', Math.min(100, percent));
+  track.setAttribute('aria-valuetext', `${formatGoal(ms)} of ${target / HOUR} hours`);
+  const remaining = target - ms;
+  $(prefix + '-remaining').textContent = remaining <= 0 ? 'Goal reached. Look at you showing up.' : `${friendly(remaining)} to go. ${prefix === 'total' ? 'Every minute is a step.' : 'A little practice adds up.'}`;
+}
+function renderClock(now = Date.now()) {
+  const running = state.active && state.active.runningSince !== null;
+  const elapsed = duration(state.active, now);
+  $('clock').textContent = $('focus-clock').textContent = clock(elapsed);
+  $('timer-status').textContent = running ? 'IN YOUR FOCUS ERA' : state.active ? 'TAKE A BREATHER' : 'READY WHEN YOU ARE';
+  $('timer-status').classList.toggle('running', Boolean(running));
+  $('timer-caption').textContent = running ? 'One minute. Then another.' : state.active ? 'Paused. Pick up when you’re ready.' : 'A fresh start, whenever you’re ready.';
+  const label = running ? 'Ⅱ Pause' : state.active ? '▶ Resume studying' : '▶ Start studying';
+  $('toggle-timer').textContent = $('focus-toggle').textContent = label;
+  $('toggle-timer').disabled = $('focus-toggle').disabled = corruptStorage;
+  $('finish-timer').hidden = $('focus-finish').hidden = !state.active;
+  $('finish-timer').disabled = $('focus-finish').disabled = corruptStorage;
+  $('focus-caption').textContent = running ? 'Nothing else needs your attention right now.' : state.active ? 'A breath is part of the process.' : 'Whenever you’re ready, begin.';
+  $('session-label').textContent = selectedKind === 'act' ? 'ACT PRACTICE' : 'GENERAL STUDY';
+  $('focus-kind').textContent = selectedKind === 'act' ? 'ACT practice' : 'General study';
+}
+function renderProgress(now = Date.now()) {
+  const range = weekBounds(now, offset);
+  const total = totals(state, now, range);
+  goal('total', total.total, 6 * HOUR); goal('act', total.act, 3 * HOUR);
+  const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+  $('week-range').textContent = `${date.format(range[0])} – ${date.format(range[1] - 1)} · ${new Date(range[0]).getFullYear()}`;
+  $('week-heading').textContent = offset === 0 ? 'This week' : offset === -1 ? 'Last week' : 'Study week';
+  $('next-week').disabled = offset === 0;
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const start = new Date(range[0]); start.setDate(start.getDate() + index);
+    const end = new Date(start); end.setDate(end.getDate() + 1);
+    return { start, end, ...totals(state, now, [+start, +end]) };
+  });
+  const max = Math.max(60_000 * 60, ...days.map(d => d.total));
+  $('day-chart').replaceChildren(...days.map(day => {
+    const column = document.createElement('div'); column.className = 'day';
+    if (now >= +day.start && now < +day.end) column.classList.add('today');
+    const name = day.start.toLocaleDateString(undefined, { weekday: 'short' });
+    column.setAttribute('aria-label', `${name}: ${friendly(day.total)} total, ${friendly(day.act)} ACT`);
+    const label = document.createElement('span'); label.className = 'day-total'; label.textContent = day.total ? friendly(day.total) : '–';
+    const track = document.createElement('div'); track.className = 'day-track';
+    const bar = document.createElement('div'); bar.className = 'day-bar'; bar.style.height = `${day.total / max * 100}%`;
+    for (const [kind, value] of [['general', day.total - day.act], ['act', day.act]]) {
+      const part = document.createElement('span'); part.className = kind; part.style.height = `${day.total ? value / day.total * 100 : 0}%`; bar.append(part);
+    }
+    track.append(bar);
+    const dayName = document.createElement('span'); dayName.className = 'day-name'; dayName.textContent = name;
+    column.append(label, track, dayName); return column;
+  }));
+}
+function renderJournal() {
+  const sessions = state.sessions.filter(s => duration(s, Date.now(), weekBounds(Date.now(), offset)) > 0);
+  if (!sessions.length) {
+    $('sessions').innerHTML = '<div class="empty-state"><span class="empty-symbol" aria-hidden="true">↗</span><div><strong>No finished sessions this week. Yet.</strong><p>Start the stopwatch. Your first small win belongs here.</p></div></div>';
+    return;
+  }
+  $('sessions').replaceChildren(...sessions.map(session => {
+    const row = document.createElement('div'); row.className = 'session-row';
+    const icon = document.createElement('span'); icon.className = `goal-symbol ${session.kind}`; icon.textContent = session.kind === 'act' ? '✧' : '◷'; icon.setAttribute('aria-hidden', 'true');
+    const info = document.createElement('div'); info.className = 'session-info';
+    const title = document.createElement('strong'); title.textContent = session.kind === 'act' ? 'ACT practice' : 'General study';
+    const date = document.createElement('small'); date.textContent = new Date(session.segments[0][0]).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    info.append(title, date);
+    const time = document.createElement('span'); time.className = 'session-duration'; time.textContent = clock(duration(session));
+    const remove = document.createElement('button'); remove.className = 'delete-session'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete ${title.textContent} session from ${date.textContent}`); remove.disabled = corruptStorage;
+    remove.addEventListener('click', () => { deleteId = session.id; $('confirm-dialog').showModal(); $('cancel-delete').focus(); });
+    row.append(icon, info, time, remove); return row;
+  }));
+}
+function render() {
+  for (const [kind, id] of [['general', 'general-mode'], ['act', 'act-mode']]) {
+    $(id).setAttribute('aria-pressed', selectedKind === kind);
+    $(id).disabled = Boolean(state.active) || corruptStorage;
+  }
+  $('save-hint').textContent = storageOK ? '● Saved on this device' : '● Not saved — export a backup';
+  renderClock(); renderProgress(); renderJournal();
+}
+function leaveFocus() {
+  if ($('focus-screen').hidden) return;
+  $('focus-screen').hidden = true;
+  document.querySelector('main').inert = false; document.querySelector('header').inert = false;
+  document.body.style.overflow = '';
+  focusReturn?.focus();
+}
+$('toggle-timer').addEventListener('click', toggle); $('focus-toggle').addEventListener('click', toggle);
+$('finish-timer').addEventListener('click', finish); $('focus-finish').addEventListener('click', finish);
+for (const [kind, id] of [['general', 'general-mode'], ['act', 'act-mode']]) $(id).addEventListener('click', () => { if (!state.active) { selectedKind = kind; render(); } });
+$('prev-week').addEventListener('click', () => { offset--; render(); });
+$('next-week').addEventListener('click', () => { offset = Math.min(0, offset + 1); render(); });
+$('help').addEventListener('click', () => $('help-dialog').showModal());
+document.querySelectorAll('.close-dialog').forEach(button => button.addEventListener('click', () => $('help-dialog').close()));
+$('focus-mode').addEventListener('click', () => {
+  focusReturn = document.activeElement;
+  $('focus-screen').hidden = false;
+  document.querySelector('main').inert = true; document.querySelector('header').inert = true;
+  document.body.style.overflow = 'hidden'; $('exit-focus').focus();
+});
+$('exit-focus').addEventListener('click', leaveFocus);
+document.addEventListener('keydown', event => { if (event.key === 'Escape') leaveFocus(); });
+$('cancel-delete').addEventListener('click', () => $('confirm-dialog').close());
+$('confirm-delete').addEventListener('click', () => { act({ type: 'delete', id: deleteId }); $('confirm-dialog').close(); toast('Session deleted.'); });
+$('export').addEventListener('click', () => {
+  const data = corruptStorage ? localStorage.getItem(KEY) : JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2);
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  const link = document.createElement('a'); link.href = url; link.download = `steady-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
+});
+window.addEventListener('storage', event => { if (event.key === KEY) { state = readState(); if (state.active) selectedKind = state.active.kind; render(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (storageOK) state = readState(); render(); } });
+let lastMinute = '';
+setInterval(() => {
+  const now = Date.now(); renderClock(now);
+  const key = `${Math.floor(now / 1000)}-${offset}`;
+  if (lastMinute !== key) { renderProgress(now); lastMinute = key; }
+}, 250);
+render();
