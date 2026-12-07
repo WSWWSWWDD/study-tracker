@@ -1,10 +1,15 @@
-import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, clock, friendly } from './model.mjs';
+import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, clock, friendly, manualSegment } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'steady-study-v1';
 const FOCUS_KEY = 'steady-focus-view';
-let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId;
+let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
+let dialogMode = 'add', editId = null, editOriginalDate = '', editOriginalMins = 0, activeDialogId = null, dialogKind = 'general';
 let storageOK = true, corruptStorage = false;
+function localDateString(timestamp = Date.now()) {
+  const d = new Date(timestamp);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 function warning(message) { $('storage-warning').hidden = false; $('storage-warning').textContent = message; }
 function readState() {
   try {
@@ -73,11 +78,27 @@ function renderClock(now = Date.now()) {
   $('toggle-timer').disabled = $('focus-toggle').disabled = corruptStorage;
   $('finish-timer').hidden = $('focus-finish').hidden = !state.active;
   $('finish-timer').disabled = $('focus-finish').disabled = corruptStorage;
+  const showRunaway = Boolean(state.active) && elapsed >= 2 * HOUR;
+  $('runaway-banner').hidden = !showRunaway;
+  if (showRunaway) {
+    $('runaway-text').textContent = `Timer is at ${friendly(elapsed)} — forgot to stop?`;
+    $('adjust-active').disabled = corruptStorage;
+  }
   $('focus-caption').textContent = running ? 'Nothing else needs your attention right now.' : state.active ? 'A breath is part of the process.' : 'Whenever you’re ready, begin.';
   $('session-label').textContent = selectedKind === 'act' ? 'ACT PRACTICE' : 'GENERAL STUDY';
   $('focus-kind').textContent = selectedKind === 'act' ? 'ACT practice' : 'General study';
 }
+function renderGlance(prefix, ms, target) {
+  const percent = Math.min(100, Math.floor(ms / target * 100));
+  $(`glance-${prefix}-time`).textContent = formatGoal(ms);
+  $(`glance-${prefix}-bar`).style.width = `${percent}%`;
+  const remaining = target - ms;
+  $(`glance-${prefix}-left`).textContent = remaining <= 0 ? 'Goal met' : `${friendly(remaining)} left`;
+}
 function renderProgress(now, range) {
+  const thisWeek = totals(state, now, weekBounds(now, 0));
+  renderGlance('total', thisWeek.total, 6 * HOUR);
+  renderGlance('act', thisWeek.act, 3 * HOUR);
   const total = totals(state, now, range);
   goal('total', total.total, 6 * HOUR); goal('act', total.act, 3 * HOUR);
   const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -111,7 +132,9 @@ function renderJournal(range) {
   journalWeek = range[0];
   const entries = state.sessions.map(session => journalEntry(session, range)).filter(Boolean);
   if (!entries.length) {
-    $('sessions').innerHTML = '<div class="empty-state"><span class="empty-symbol" aria-hidden="true">↗</span><div><strong>No finished sessions this week. Yet.</strong><p>Start the stopwatch. Your first small win belongs here.</p></div></div>';
+    const heading = offset === 0 ? 'No finished sessions this week. Yet.' : 'No finished sessions in this week.';
+    const sub = offset === 0 ? 'Start the stopwatch, or tap + Log time if you studied without the app.' : 'Tap + Log time to add study time to this week.';
+    $('sessions').innerHTML = `<div class="empty-state"><span class="empty-symbol" aria-hidden="true">↗</span><div><strong>${heading}</strong><p>${sub}</p></div></div>`;
     return;
   }
   $('sessions').replaceChildren(...entries.map(({ session, start, elapsed }) => {
@@ -122,10 +145,61 @@ function renderJournal(range) {
     const date = document.createElement('small'); date.textContent = new Date(start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     info.append(title, date);
     const time = document.createElement('span'); time.className = 'session-duration'; time.textContent = clock(elapsed);
-    const remove = document.createElement('button'); remove.className = 'delete-session'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete ${title.textContent} session from ${date.textContent}`); remove.disabled = corruptStorage;
+    const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'edit-session'; edit.textContent = 'Edit'; edit.setAttribute('aria-label', `Edit ${title.textContent} session from ${date.textContent}`); edit.disabled = corruptStorage;
+    edit.addEventListener('click', () => openSessionDialog('edit', session));
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'delete-session'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete ${title.textContent} session from ${date.textContent}`); remove.disabled = corruptStorage;
     remove.addEventListener('click', () => { deleteId = session.id; $('confirm-dialog').showModal(); $('cancel-delete').focus(); });
-    row.append(icon, info, time, remove); return row;
+    row.append(icon, info, time, edit, remove); return row;
   }));
+}
+function setDialogKind(kind) {
+  dialogKind = kind === 'act' ? 'act' : 'general';
+  $('dialog-general').setAttribute('aria-pressed', dialogKind === 'general');
+  $('dialog-act').setAttribute('aria-pressed', dialogKind === 'act');
+}
+function openSessionDialog(mode, session = null) {
+  if (corruptStorage) return;
+  dialogMode = mode;
+  editId = session ? session.id : null;
+  $('session-error').hidden = true;
+  $('session-date').max = localDateString(Date.now());
+  if (mode === 'add') {
+    $('session-dialog-title').textContent = 'Log study session';
+    $('session-dialog-hint').textContent = 'Studied without the timer? Add it to your week.';
+    $('session-date-field').hidden = false;
+    const defaultDate = offset === 0 ? Date.now() : weekBounds(Date.now(), offset)[0];
+    $('session-date').value = localDateString(defaultDate);
+    $('session-hours').value = '0';
+    $('session-minutes').value = '30';
+    setDialogKind(selectedKind);
+    $('session-discard').hidden = true;
+    $('session-save').textContent = 'Save session';
+  } else if (mode === 'edit' && session) {
+    $('session-dialog-title').textContent = 'Edit session';
+    $('session-dialog-hint').textContent = 'Switch category, trim extra time, or move to another day.';
+    $('session-date-field').hidden = false;
+    editOriginalDate = localDateString(session.segments[0][0]);
+    $('session-date').value = editOriginalDate;
+    const mins = Math.max(1, Math.round(duration(session) / 60_000));
+    editOriginalMins = mins;
+    $('session-hours').value = String(Math.floor(mins / 60));
+    $('session-minutes').value = String(mins % 60);
+    setDialogKind(session.kind);
+    $('session-discard').hidden = true;
+    $('session-save').textContent = 'Save changes';
+  } else if (mode === 'active' && state.active) {
+    activeDialogId = state.active.id;
+    $('session-dialog-title').textContent = 'Adjust & save session';
+    $('session-dialog-hint').textContent = 'Forgot to stop the timer? Enter how long you actually studied.';
+    $('session-date-field').hidden = true;
+    const mins = Math.max(1, Math.round(duration(state.active, Date.now()) / 60_000));
+    $('session-hours').value = String(Math.floor(mins / 60));
+    $('session-minutes').value = String(mins % 60);
+    setDialogKind(state.active.kind);
+    $('session-discard').hidden = false;
+    $('session-save').textContent = 'Save session';
+  }
+  $('session-dialog').showModal();
 }
 function render() {
   if (state.active) selectedKind = state.active.kind;
@@ -133,6 +207,7 @@ function render() {
     $(id).setAttribute('aria-pressed', selectedKind === kind);
     $(id).disabled = corruptStorage;
   }
+  $('log-manual').disabled = corruptStorage;
   $('save-hint').textContent = storageOK ? '● Saved on this device' : '● Not saved — export a backup';
   const now = Date.now(), range = weekBounds(now, offset);
   renderClock(now); renderProgress(now, range); renderJournal(range);
@@ -157,6 +232,75 @@ for (const [kind, id] of [['general', 'general-mode'], ['act', 'act-mode']]) $(i
   } else {
     selectedKind = kind;
     render();
+  }
+});
+document.querySelectorAll('[data-jump-goals]').forEach(button => {
+  button.addEventListener('click', () => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelector('.goals-card').scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+  });
+});
+$('log-manual').addEventListener('click', () => openSessionDialog('add'));
+$('adjust-active').addEventListener('click', () => openSessionDialog('active'));
+$('dialog-general').addEventListener('click', () => setDialogKind('general'));
+$('dialog-act').addEventListener('click', () => setDialogKind('act'));
+document.querySelectorAll('.chip[data-mins]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    const mins = Number(chip.dataset.mins);
+    $('session-hours').value = String(Math.floor(mins / 60));
+    $('session-minutes').value = String(mins % 60);
+    $('session-error').hidden = true;
+  });
+});
+$('close-session-dialog').addEventListener('click', () => $('session-dialog').close());
+$('session-cancel').addEventListener('click', () => $('session-dialog').close());
+$('session-discard').addEventListener('click', () => {
+  const targetId = activeDialogId;
+  act({ type: 'discard', id: targetId });
+  $('session-dialog').close();
+  if (state.active && state.active.id !== targetId) return toast('Active timer changed in another tab.');
+  leaveFocus();
+  toast('Active timer discarded.');
+});
+$('session-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const hours = Number($('session-hours').value || 0);
+  const minutes = Number($('session-minutes').value || 0);
+  const totalMins = Math.round(hours * 60 + minutes);
+  const showError = msg => { $('session-error').textContent = msg; $('session-error').hidden = false; };
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes) || hours < 0 || minutes < 0 || totalMins < 1) {
+    return showError('Enter at least 1 minute of study time.');
+  }
+  if (totalMins > 24 * 60) return showError('A single session can be at most 24 hours.');
+  const durationMs = totalMins * 60_000;
+  if (dialogMode === 'active') {
+    const targetId = activeDialogId;
+    act({ type: 'finish', id: targetId, kind: dialogKind, durationMs });
+    $('session-dialog').close();
+    if (state.active && state.active.id !== targetId) return toast('Active timer changed in another tab.');
+    leaveFocus();
+    return toast(`Saved ${friendly(durationMs)} of ${dialogKind === 'act' ? 'ACT practice' : 'General study'}.`);
+  }
+  const dateStr = $('session-date').value;
+  const seg = manualSegment(dateStr, durationMs, Date.now());
+  if (!seg) return showError('Choose today or an earlier date.');
+  if (dialogMode === 'add') {
+    act({ type: 'add', kind: dialogKind, start: seg[0], durationMs });
+    $('session-dialog').close();
+    return toast(`Logged ${friendly(durationMs)} of ${dialogKind === 'act' ? 'ACT practice' : 'General study'}.`);
+  }
+  if (dialogMode === 'edit' && editId) {
+    const dateChanged = dateStr !== editOriginalDate;
+    const durationChanged = totalMins !== editOriginalMins;
+    act({
+      type: 'edit',
+      id: editId,
+      kind: dialogKind,
+      ...(durationChanged ? { durationMs } : {}),
+      ...(dateChanged ? { start: seg[0] } : {})
+    });
+    $('session-dialog').close();
+    return toast('Session updated.');
   }
 });
 $('prev-week').addEventListener('click', () => { offset--; render(); });

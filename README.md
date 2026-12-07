@@ -22,6 +22,7 @@ node --check server.mjs
 ## Behavior
 
 - Start, pause, resume and finish a General or ACT stopwatch. Switching categories saves the previous session. The new session starts immediately if the stopwatch was running, or waits for you to resume if it was paused.
+- Edit any saved session (category, duration, or date), trim/discard a timer left running too long, or manually log study time done without the app.
 - ACT counts once toward total study and toward its own ACT goal.
 - An unfinished running timer is saved as a timestamp. It continues across reloads, background tabs and phone sleep. Pause explicitly to stop counting.
 - Paused gaps do not count. Sessions crossing a week or day boundary are allocated to the correct local day/week.
