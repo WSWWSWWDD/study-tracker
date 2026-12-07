@@ -84,9 +84,10 @@ export function transition(state, action, now = Date.now(), id = '') {
   if (action.type === 'start' && !next.active) next.active = { id, kind: action.kind === 'act' ? 'act' : 'general', segments: [], runningSince: now };
   if (action.type === 'pause') pause();
   if (action.type === 'resume' && next.active && next.active.runningSince === null) next.active.runningSince = now;
-  if (action.type === 'discard' && next.active) next.active = null;
+  if (action.type === 'discard' && next.active && (!action.id || next.active.id === action.id)) next.active = null;
   const switching = next.active && action.type === 'switch' && ['general', 'act'].includes(action.kind) && next.active.kind !== action.kind;
-  if (next.active && (action.type === 'finish' || switching)) {
+  const finishing = next.active && action.type === 'finish' && (!action.id || next.active.id === action.id);
+  if (next.active && (finishing || switching)) {
     const wasRunning = next.active.runningSince !== null;
     pause();
     const kind = !switching && action.kind ? (action.kind === 'act' ? 'act' : 'general') : next.active.kind;

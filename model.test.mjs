@@ -117,10 +117,13 @@ test('runaway active timer can be trimmed and saved or discarded', () => {
   assert.equal(trimmed.sessions[0].segments[0][0], now - 4 * HOUR);
   assert.ok(validState(trimmed));
 
-  const discarded = transition(state, { type: 'discard' }, now);
+  const discarded = transition(state, { type: 'discard', id: 'runaway' }, now);
   assert.equal(discarded.active, null);
   assert.equal(discarded.sessions.length, 0);
   assert.ok(validState(discarded));
+
+  assert.equal(transition(state, { type: 'discard', id: 'other-id' }, now).active.id, 'runaway');
+  assert.equal(transition(state, { type: 'finish', id: 'other-id', durationMs: 30 * 60_000 }, now).active.id, 'runaway');
 });
 
 test('editing a finished session switches category, trims runaway time, and keeps order', () => {

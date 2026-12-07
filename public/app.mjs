@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'steady-study-v1';
 const FOCUS_KEY = 'steady-focus-view';
 let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
-let dialogMode = 'add', editId = null, editOriginalDate = '', dialogKind = 'general';
+let dialogMode = 'add', editId = null, editOriginalDate = '', editOriginalMins = 0, activeDialogId = null, dialogKind = 'general';
 let storageOK = true, corruptStorage = false;
 function localDateString(timestamp = Date.now()) {
   const d = new Date(timestamp);
@@ -186,6 +186,7 @@ function openSessionDialog(mode, session = null) {
     $('session-discard').hidden = true;
     $('session-save').textContent = 'Save changes';
   } else if (mode === 'active' && state.active) {
+    activeDialogId = state.active.id;
     $('session-dialog-title').textContent = 'Adjust & save session';
     $('session-dialog-hint').textContent = 'Forgot to stop the timer? Enter how long you actually studied.';
     $('session-date-field').hidden = true;
@@ -252,8 +253,10 @@ document.querySelectorAll('.chip[data-mins]').forEach(chip => {
 $('close-session-dialog').addEventListener('click', () => $('session-dialog').close());
 $('session-cancel').addEventListener('click', () => $('session-dialog').close());
 $('session-discard').addEventListener('click', () => {
-  act({ type: 'discard' });
+  const targetId = activeDialogId;
+  act({ type: 'discard', id: targetId });
   $('session-dialog').close();
+  if (state.active && state.active.id !== targetId) return toast('Active timer changed in another tab.');
   leaveFocus();
   toast('Active timer discarded.');
 });
@@ -269,8 +272,10 @@ $('session-form').addEventListener('submit', event => {
   if (totalMins > 24 * 60) return showError('A single session can be at most 24 hours.');
   const durationMs = totalMins * 60_000;
   if (dialogMode === 'active') {
-    act({ type: 'finish', kind: dialogKind, durationMs });
+    const targetId = activeDialogId;
+    act({ type: 'finish', id: targetId, kind: dialogKind, durationMs });
     $('session-dialog').close();
+    if (state.active && state.active.id !== targetId) return toast('Active timer changed in another tab.');
     leaveFocus();
     return toast(`Saved ${friendly(durationMs)} of ${dialogKind === 'act' ? 'ACT practice' : 'General study'}.`);
   }
