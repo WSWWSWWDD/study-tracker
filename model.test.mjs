@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, emptyState, weekBounds, duration, totals, transition, validState } from './public/model.mjs';
+import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState } from './public/model.mjs';
 
 test('pause, reload, resume and finish preserve elapsed time without counting pauses', () => {
   let state = transition(emptyState(), { type: 'start', kind: 'act' }, 1_000, 'session-1');
@@ -70,4 +70,38 @@ test('cross-day paused gaps are never attributed to either day', () => {
   const session = { id: 'a', kind: 'act', segments: [[midnight - HOUR, midnight - HOUR / 2], [midnight + HOUR / 2, midnight + HOUR]] };
   assert.equal(duration(session, midnight + HOUR, [midnight - 24 * HOUR, midnight]), HOUR / 2);
   assert.equal(duration(session, midnight + HOUR, [midnight, midnight + 24 * HOUR]), HOUR / 2);
+});
+
+test('switching a running timer saves the previous category and starts the next without overlap', () => {
+  const now = +new Date(2026, 11, 9, 12);
+  let state = transition(emptyState(), { type: 'start', kind: 'general' }, now - 3 * HOUR, 'general');
+  state = transition(state, { type: 'switch', kind: 'act' }, now, 'act');
+  assert.deepEqual(state.sessions, [{ id: 'general', kind: 'general', segments: [[now - 3 * HOUR, now]] }]);
+  assert.deepEqual(state.active, { id: 'act', kind: 'act', segments: [], runningSince: now });
+  assert.deepEqual(transition(state, { type: 'switch', kind: 'act' }, now + HOUR, 'unused'), state);
+  assert.deepEqual(totals(state, now + 3 * HOUR), { total: 6 * HOUR, act: 3 * HOUR });
+});
+
+test('switching while paused keeps the next category paused and never saves empty sessions', () => {
+  const now = +new Date(2026, 11, 9, 12);
+  let state = transition(emptyState(), { type: 'start', kind: 'act' }, now - 2 * HOUR, 'act');
+  state = transition(state, { type: 'pause' }, now - HOUR);
+  state = transition(state, { type: 'switch', kind: 'general' }, now, 'general');
+  assert.equal(state.active.kind, 'general');
+  assert.equal(state.active.runningSince, null);
+  assert.deepEqual(totals(state, now + HOUR), { total: HOUR, act: HOUR });
+  state = transition(state, { type: 'switch', kind: 'act' }, now + HOUR, 'next-act');
+  assert.ok(validState(state));
+  assert.deepEqual(state.sessions.map(session => session.id), ['act']);
+});
+
+test('journal entries report the start and elapsed time within the selected week', () => {
+  const monday = +new Date(2026, 11, 7);
+  const session = { id: 'act', kind: 'act', segments: [
+    [monday - HOUR, monday + HOUR],
+    [monday + 2 * HOUR, monday + 3 * HOUR]
+  ] };
+  assert.deepEqual(journalEntry(session, weekBounds(monday, -1)), { session, start: monday - HOUR, elapsed: HOUR });
+  assert.deepEqual(journalEntry(session, weekBounds(monday)), { session, start: monday, elapsed: 2 * HOUR });
+  assert.equal(journalEntry(session, weekBounds(monday, 1)), null);
 });

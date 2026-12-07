@@ -14,6 +14,17 @@ export function segmentsOf(session, now = Date.now()) {
 export function duration(session, now = Date.now(), range = [-Infinity, Infinity]) {
   return segmentsOf(session, now).reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, range[1]) - Math.max(a, range[0])), 0);
 }
+export function journalEntry(session, [from, to]) {
+  let start = Infinity, elapsed = 0;
+  for (const [a, b] of session.segments) {
+    const first = Math.max(a, from), last = Math.min(b, to);
+    if (last > first) {
+      start = Math.min(start, first);
+      elapsed += last - first;
+    }
+  }
+  return elapsed ? { session, start, elapsed } : null;
+}
 export function totals(state, now = Date.now(), range = weekBounds(now)) {
   return [...state.sessions, ...(state.active ? [state.active] : [])].reduce((result, session) => {
     const ms = duration(session, now, range);
@@ -33,10 +44,12 @@ export function transition(state, action, now = Date.now(), id = '') {
   if (action.type === 'start' && !next.active) next.active = { id, kind: action.kind === 'act' ? 'act' : 'general', segments: [], runningSince: now };
   if (action.type === 'pause') pause();
   if (action.type === 'resume' && next.active && next.active.runningSince === null) next.active.runningSince = now;
-  if (action.type === 'finish' && next.active) {
+  const switching = next.active && action.type === 'switch' && ['general', 'act'].includes(action.kind) && next.active.kind !== action.kind;
+  if (next.active && (action.type === 'finish' || switching)) {
+    const wasRunning = next.active.runningSince !== null;
     pause();
     if (duration(next.active, now) > 0) next.sessions.unshift({ id: next.active.id, kind: next.active.kind, segments: next.active.segments });
-    next.active = null;
+    next.active = switching ? { id, kind: action.kind, segments: [], runningSince: wasRunning ? now : null } : null;
   }
   if (action.type === 'delete') next.sessions = next.sessions.filter(s => s.id !== action.id);
   return next;

@@ -21,11 +21,11 @@ node --check server.mjs
 
 ## Behavior
 
-- Start, pause, resume and finish a General or ACT stopwatch. Finish the current session before switching categories.
+- Start, pause, resume and finish a General or ACT stopwatch. Switching categories saves the previous session. The new session starts immediately if the stopwatch was running, or waits for you to resume if it was paused.
 - ACT counts once toward total study and toward its own ACT goal.
 - An unfinished running timer is saved as a timestamp. It continues across reloads, background tabs and phone sleep. Pause explicitly to stop counting.
 - Paused gaps do not count. Sessions crossing a week or day boundary are allocated to the correct local day/week.
-- Previous weeks remain available. Progress updates live, including the active session.
+- Previous weeks remain available. Progress updates live, including the active session. The journal shows only the time spent in the week you’re viewing.
 - Data is local to one browser and device using `localStorage`; there is no server-side study data or synchronization. Export downloads a JSON backup. Clearing browser data removes history. Private browsing may discard it.
 - Focus view is a distraction-free view, **not a phone lock**. The help dialog explains iPhone Guided Access, controlled by iOS. The app cannot lock the phone, block apps or enable Guided Access automatically.
 

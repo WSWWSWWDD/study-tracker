@@ -1,4 +1,4 @@
-import { HOUR, emptyState, weekBounds, duration, totals, transition, validState, clock, friendly } from './model.mjs';
+import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, clock, friendly } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'steady-study-v1';
@@ -25,7 +25,6 @@ function readState() {
 }
 state = readState();
 try { localStorage.setItem('steady-storage-check', '1'); localStorage.removeItem('steady-storage-check'); } catch { storageOK = false; warning('Browser storage is unavailable. Your timer works while this page is open, but will not survive reload. Allow storage or use a regular Safari tab.'); }
-if (state.active) selectedKind = state.active.kind;
 function act(action) {
   if (corruptStorage) return;
   if (storageOK) state = readState();
@@ -36,7 +35,6 @@ function act(action) {
     catch { storageOK = false; warning('Your browser could not save this change. Keep this page open and export a backup before leaving.'); }
   }
   state = next;
-  if (state.active) selectedKind = state.active.kind;
   render();
 }
 function toggle() {
@@ -68,7 +66,7 @@ function renderClock(now = Date.now()) {
   $('clock').textContent = $('focus-clock').textContent = clock(elapsed);
   $('timer-status').textContent = running ? 'IN YOUR FOCUS ERA' : state.active ? 'TAKE A BREATHER' : 'READY WHEN YOU ARE';
   $('timer-status').classList.toggle('running', Boolean(running));
-  $('timer-caption').textContent = running ? 'One minute. Then another.' : state.active ? 'Paused. Pick up when you’re ready.' : 'A fresh start, whenever you’re ready.';
+  $('timer-caption').textContent = running ? 'Switch categories to save this session and start the next.' : state.active ? 'Switch categories to save this session and stay paused.' : 'A fresh start, whenever you’re ready.';
   const label = running ? 'Ⅱ Pause' : state.active ? '▶ Resume studying' : '▶ Start studying';
   $('toggle-timer').textContent = $('focus-toggle').textContent = label;
   $('toggle-timer').disabled = $('focus-toggle').disabled = corruptStorage;
@@ -78,8 +76,7 @@ function renderClock(now = Date.now()) {
   $('session-label').textContent = selectedKind === 'act' ? 'ACT PRACTICE' : 'GENERAL STUDY';
   $('focus-kind').textContent = selectedKind === 'act' ? 'ACT practice' : 'General study';
 }
-function renderProgress(now = Date.now()) {
-  const range = weekBounds(now, offset);
+function renderProgress(now, range) {
   const total = totals(state, now, range);
   goal('total', total.total, 6 * HOUR); goal('act', total.act, 3 * HOUR);
   const date = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
@@ -108,32 +105,36 @@ function renderProgress(now = Date.now()) {
     column.append(label, track, dayName); return column;
   }));
 }
-function renderJournal() {
-  const sessions = state.sessions.filter(s => duration(s, Date.now(), weekBounds(Date.now(), offset)) > 0);
-  if (!sessions.length) {
+let journalWeek;
+function renderJournal(range) {
+  journalWeek = range[0];
+  const entries = state.sessions.map(session => journalEntry(session, range)).filter(Boolean);
+  if (!entries.length) {
     $('sessions').innerHTML = '<div class="empty-state"><span class="empty-symbol" aria-hidden="true">↗</span><div><strong>No finished sessions this week. Yet.</strong><p>Start the stopwatch. Your first small win belongs here.</p></div></div>';
     return;
   }
-  $('sessions').replaceChildren(...sessions.map(session => {
+  $('sessions').replaceChildren(...entries.map(({ session, start, elapsed }) => {
     const row = document.createElement('div'); row.className = 'session-row';
     const icon = document.createElement('span'); icon.className = `goal-symbol ${session.kind}`; icon.textContent = session.kind === 'act' ? '✧' : '◷'; icon.setAttribute('aria-hidden', 'true');
     const info = document.createElement('div'); info.className = 'session-info';
     const title = document.createElement('strong'); title.textContent = session.kind === 'act' ? 'ACT practice' : 'General study';
-    const date = document.createElement('small'); date.textContent = new Date(session.segments[0][0]).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const date = document.createElement('small'); date.textContent = new Date(start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     info.append(title, date);
-    const time = document.createElement('span'); time.className = 'session-duration'; time.textContent = clock(duration(session));
+    const time = document.createElement('span'); time.className = 'session-duration'; time.textContent = clock(elapsed);
     const remove = document.createElement('button'); remove.className = 'delete-session'; remove.textContent = '×'; remove.setAttribute('aria-label', `Delete ${title.textContent} session from ${date.textContent}`); remove.disabled = corruptStorage;
     remove.addEventListener('click', () => { deleteId = session.id; $('confirm-dialog').showModal(); $('cancel-delete').focus(); });
     row.append(icon, info, time, remove); return row;
   }));
 }
 function render() {
+  if (state.active) selectedKind = state.active.kind;
   for (const [kind, id] of [['general', 'general-mode'], ['act', 'act-mode']]) {
     $(id).setAttribute('aria-pressed', selectedKind === kind);
-    $(id).disabled = Boolean(state.active) || corruptStorage;
+    $(id).disabled = corruptStorage;
   }
   $('save-hint').textContent = storageOK ? '● Saved on this device' : '● Not saved — export a backup';
-  renderClock(); renderProgress(); renderJournal();
+  const now = Date.now(), range = weekBounds(now, offset);
+  renderClock(now); renderProgress(now, range); renderJournal(range);
 }
 function leaveFocus() {
   if ($('focus-screen').hidden) return;
@@ -144,7 +145,14 @@ function leaveFocus() {
 }
 $('toggle-timer').addEventListener('click', toggle); $('focus-toggle').addEventListener('click', toggle);
 $('finish-timer').addEventListener('click', finish); $('focus-finish').addEventListener('click', finish);
-for (const [kind, id] of [['general', 'general-mode'], ['act', 'act-mode']]) $(id).addEventListener('click', () => { if (!state.active) { selectedKind = kind; render(); } });
+for (const [kind, id] of [['general', 'general-mode'], ['act', 'act-mode']]) $(id).addEventListener('click', () => {
+  if (state.active) {
+    if (state.active.kind !== kind) act({ type: 'switch', kind });
+  } else {
+    selectedKind = kind;
+    render();
+  }
+});
 $('prev-week').addEventListener('click', () => { offset--; render(); });
 $('next-week').addEventListener('click', () => { offset = Math.min(0, offset + 1); render(); });
 $('help').addEventListener('click', () => $('help-dialog').showModal());
@@ -165,12 +173,17 @@ $('export').addEventListener('click', () => {
   const link = document.createElement('a'); link.href = url; link.download = `steady-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
 });
-window.addEventListener('storage', event => { if (event.key === KEY) { state = readState(); if (state.active) selectedKind = state.active.kind; render(); } });
+window.addEventListener('storage', event => { if (event.key === KEY) { state = readState(); render(); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (storageOK) state = readState(); render(); } });
 let lastMinute = '';
 setInterval(() => {
   const now = Date.now(); renderClock(now);
   const key = `${Math.floor(now / 1000)}-${offset}`;
-  if (lastMinute !== key) { renderProgress(now); lastMinute = key; }
+  if (lastMinute !== key) {
+    const range = weekBounds(now, offset);
+    renderProgress(now, range);
+    if (journalWeek !== range[0]) renderJournal(range);
+    lastMinute = key;
+  }
 }, 250);
 render();
