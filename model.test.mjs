@@ -145,6 +145,11 @@ test('editing a finished session switches category, trims runaway time, and keep
   const extended = transition(edited, { type: 'edit', id: 's1', durationMs: HOUR }, now);
   assert.equal(duration(extended.sessions[0]), HOUR);
   assert.ok(validState(extended));
+
+  const subMinute = { version: 1, active: null, sessions: [{ id: 's2', kind: 'general', segments: [[now - 90_500, now]] }] };
+  const reclassified = transition(subMinute, { type: 'edit', id: 's2', kind: 'act' }, now);
+  assert.equal(reclassified.sessions[0].kind, 'act');
+  assert.equal(duration(reclassified.sessions[0]), 90_500);
 });
 
 test('adding a manual session updates totals and keeps sessions sorted newest first', () => {

@@ -180,6 +180,7 @@ function openSessionDialog(mode, session = null) {
     editOriginalDate = localDateString(session.segments[0][0]);
     $('session-date').value = editOriginalDate;
     const mins = Math.max(1, Math.round(duration(session) / 60_000));
+    editOriginalMins = mins;
     $('session-hours').value = String(Math.floor(mins / 60));
     $('session-minutes').value = String(mins % 60);
     setDialogKind(session.kind);
@@ -289,7 +290,14 @@ $('session-form').addEventListener('submit', event => {
   }
   if (dialogMode === 'edit' && editId) {
     const dateChanged = dateStr !== editOriginalDate;
-    act({ type: 'edit', id: editId, kind: dialogKind, durationMs, ...(dateChanged ? { start: seg[0] } : {}) });
+    const durationChanged = totalMins !== editOriginalMins;
+    act({
+      type: 'edit',
+      id: editId,
+      kind: dialogKind,
+      ...(durationChanged ? { durationMs } : {}),
+      ...(dateChanged ? { start: seg[0] } : {})
+    });
     $('session-dialog').close();
     return toast('Session updated.');
   }
