@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f4f5f0">
+  <meta name="theme-color" content="#f4f5f0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17251f" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Your quiet space to study. A stopwatch, a six-hour weekly goal, and three hours of ACT practice within it.">
   <title>Steady · Your study space</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" sizes="180x180">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="./" aria-label="Steady home"><img src="./icon.svg" width="35" height="35" alt="">steady<span class="brand-dot">.</span></a><button id="help" class="quiet-button">Focus & iPhone <span aria-hidden="true">↗</span></button></header>
+  <header class="topbar"><a class="brand" href="./" aria-label="Steady home"><img src="./icon.svg" width="35" height="35" alt="">steady<span class="brand-dot">.</span></a><button id="help" class="quiet-button">Focus &amp; iPhone</button></header>
   <main>
-    <section class="intro"><div><p class="eyebrow">MAKE ROOM FOR WHAT MATTERS</p><h1>A little focus.<br class="mobile-break"> A little further.</h1><p class="intro-copy">One session at a time. You’ve got this.</p></div><span class="weekly-badge"><span></span> YOUR WEEK, YOUR PACE</span></section>
+    <section class="intro"><div><p class="eyebrow">MAKE ROOM FOR WHAT MATTERS</p><h1>Study stopwatch</h1><p class="intro-copy">Choose a category, then start.</p></div><span class="weekly-badge"><span></span> YOUR WEEK, YOUR PACE</span></section>
     <div id="storage-warning" class="warning" role="alert" hidden></div>
     <div class="workspace">
       <section class="card timer-card" aria-labelledby="timer-heading">
@@ -39,7 +41,10 @@
     <footer><span class="footer-brand">steady.</span><p>Progress, not perfection.</p><span>Your time stays in this browser. Export a backup to keep it.</span></footer>
   </main>
   <dialog id="help-dialog" aria-labelledby="help-title">
-    <div class="dialog-header"><h2 id="help-title">A little less distraction.</h2><button class="close-dialog icon-button" aria-label="Close help">×</button></div>
+    <div class="dialog-header"><h2 id="help-title">Focus &amp; iPhone</h2><button class="close-dialog icon-button" aria-label="Close help">×</button></div>
+    <h3>Add to Home Screen</h3>
+    <p>In Safari, tap <strong>Share → Add to Home Screen</strong>. If you see <strong>Open as Web App</strong>, leave it on, then tap <strong>Add</strong>. Study history stays on this device and doesn’t sync to other devices.</p>
+    <hr>
     <p>Focus view keeps just your stopwatch on screen. Your timer continues even if you switch apps or lock your phone.</p>
     <div class="help-callout"><strong>Can Steady lock my iPhone?</strong><p>No. Apple’s <strong>Guided Access</strong> locks your iPhone to one app. In Safari it doesn’t lock you to one tab. Open Steady as a Home Screen web app to use Guided Access with just the tracker, without Safari tabs or an address bar.</p></div>
     <ol>
@@ -51,7 +56,7 @@
     </ol>
     <p class="subtle">Set this up before your session. Guided Access is controlled by iOS, not Steady.</p>
     <a class="help-link" href="https://support.apple.com/guide/iphone/lock-iphone-to-one-app-iph7fad0d10/26/ios/26" target="_blank" rel="noopener noreferrer">Apple’s Guided Access guide ↗</a>
-    <hr><h3>Keep Steady close</h3><p>For an app-like shortcut, in Safari choose <strong>Share → Add to Home Screen</strong>, turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>. Study history is stored locally, not synced to other devices.</p><button class="primary close-dialog full-width">Got it</button>
+    <button class="primary close-dialog full-width">Got it</button>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Delete this session?</h2><p>This removes the entire session from every week it appears in. This can’t be undone.</p><div class="confirm-actions"><button id="cancel-delete" class="secondary">Keep it</button><button id="confirm-delete" class="danger">Delete session</button></div></dialog>
   <div id="focus-screen" class="focus-screen" hidden><button id="exit-focus" class="focus-exit">↙ Back to your space</button><div class="focus-content"><img src="./icon.svg" width="54" height="54" alt=""><p class="eyebrow">JUST YOU AND THE NEXT SMALL STEP</p><h2 id="focus-kind">General study</h2><div id="focus-clock" class="focus-clock" role="timer" aria-label="Focus session elapsed time">00:00:00</div><p id="focus-caption">Nothing else needs your attention right now.</p><button id="focus-toggle" class="primary">Start studying</button><button id="focus-finish" class="focus-finish" hidden>Finish session</button></div><p class="focus-foot">Focus view doesn’t lock your phone. Use iPhone Guided Access to stay in one app.</p></div>
