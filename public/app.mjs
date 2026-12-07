@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const KEY = 'steady-study-v1';
 const SEEN_KEY = 'steady-last-seen';
 let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
-let storageOK = true, corruptStorage = false, lastToggle = 0, lastSeenWrite = 0, awayFrom = null;
+let storageOK = true, corruptStorage = false, lastToggle = 0, lastSeenWrite = 0, awayFrom = null, awayId = null;
 function warning(message) { $('storage-warning').hidden = false; $('storage-warning').textContent = message; }
 function readState() {
   try {
@@ -189,7 +189,7 @@ function checkAway() {
   try { lastSeen = Number(localStorage.getItem(SEEN_KEY)); } catch {}
   const away = awayToConfirm(state, lastSeen);
   if (!away) return;
-  awayFrom = lastSeen;
+  awayFrom = lastSeen; awayId = state.active.id;
   const left = new Date(lastSeen).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   $('away-copy').textContent = `Your ${state.active.kind === 'act' ? 'ACT practice' : 'general study'} timer kept running for ${friendly(away)} after Steady was last open (${left}). Should that time count?`;
   $('stop-away').textContent = `Stop it at ${new Date(lastSeen).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
@@ -198,16 +198,18 @@ function checkAway() {
 }
 $('keep-away').addEventListener('click', () => $('away-dialog').close());
 $('stop-away').addEventListener('click', () => {
-  const at = awayFrom;
+  const at = awayFrom, id = awayId;
   $('away-dialog').close();
+  if (storageOK) state = readState();
+  if (state.active?.id !== id) { render(); return toast('Timer changed in another tab.'); }
   act({ type: 'pause', at });
   toast('Time away removed. Resume or finish when you’re ready.');
 });
-$('away-dialog').addEventListener('close', () => { awayFrom = null; markSeen(Date.now(), true); });
+$('away-dialog').addEventListener('close', () => { awayFrom = awayId = null; markSeen(Date.now(), true); });
 window.addEventListener('storage', event => {
   if (event.key !== KEY) return;
   state = readState();
-  if (awayFrom !== null && state.active?.runningSince == null) $('away-dialog').close();
+  if (awayFrom !== null && (state.active?.id !== awayId || state.active.runningSince == null)) $('away-dialog').close();
   render();
 });
 document.addEventListener('visibilitychange', () => {
