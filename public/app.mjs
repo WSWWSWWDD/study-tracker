@@ -2,7 +2,8 @@ import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transitio
 
 const $ = id => document.getElementById(id);
 const KEY = 'steady-study-v1';
-let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
+const FOCUS_KEY = 'steady-focus-view';
+let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId;
 let storageOK = true, corruptStorage = false;
 function warning(message) { $('storage-warning').hidden = false; $('storage-warning').textContent = message; }
 function readState() {
@@ -136,13 +137,18 @@ function render() {
   const now = Date.now(), range = weekBounds(now, offset);
   renderClock(now); renderProgress(now, range); renderJournal(range);
 }
-function leaveFocus() {
-  if ($('focus-screen').hidden) return;
-  $('focus-screen').hidden = true;
-  document.querySelector('main').inert = false; document.querySelector('header').inert = false;
-  document.body.style.overflow = '';
-  focusReturn?.focus();
+function setFocusView(open) {
+  if ($('focus-screen').hidden === !open) return;
+  $('focus-screen').hidden = !open;
+  document.querySelector('main').inert = open; document.querySelector('header').inert = open;
+  document.body.style.overflow = open ? 'hidden' : '';
+  try {
+    if (open) sessionStorage.setItem(FOCUS_KEY, '1');
+    else sessionStorage.removeItem(FOCUS_KEY);
+  } catch {}
+  $(open ? 'exit-focus' : 'focus-mode').focus();
 }
+function leaveFocus() { setFocusView(false); }
 $('toggle-timer').addEventListener('click', toggle); $('focus-toggle').addEventListener('click', toggle);
 $('finish-timer').addEventListener('click', finish); $('focus-finish').addEventListener('click', finish);
 for (const [kind, id] of [['general', 'general-mode'], ['act', 'act-mode']]) $(id).addEventListener('click', () => {
@@ -157,12 +163,7 @@ $('prev-week').addEventListener('click', () => { offset--; render(); });
 $('next-week').addEventListener('click', () => { offset = Math.min(0, offset + 1); render(); });
 $('help').addEventListener('click', () => $('help-dialog').showModal());
 document.querySelectorAll('.close-dialog').forEach(button => button.addEventListener('click', () => $('help-dialog').close()));
-$('focus-mode').addEventListener('click', () => {
-  focusReturn = document.activeElement;
-  $('focus-screen').hidden = false;
-  document.querySelector('main').inert = true; document.querySelector('header').inert = true;
-  document.body.style.overflow = 'hidden'; $('exit-focus').focus();
-});
+$('focus-mode').addEventListener('click', () => setFocusView(true));
 $('exit-focus').addEventListener('click', leaveFocus);
 document.addEventListener('keydown', event => { if (event.key === 'Escape') leaveFocus(); });
 $('cancel-delete').addEventListener('click', () => $('confirm-dialog').close());
@@ -187,3 +188,4 @@ setInterval(() => {
   }
 }, 250);
 render();
+try { if (sessionStorage.getItem(FOCUS_KEY) === '1') setFocusView(true); } catch {}
