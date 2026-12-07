@@ -41,17 +41,17 @@
   <dialog id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-header"><h2 id="help-title">A little less distraction.</h2><button class="close-dialog icon-button" aria-label="Close help">×</button></div>
     <p>Focus view keeps just your stopwatch on screen. Your timer continues even if you switch apps or lock your phone.</p>
-    <div class="help-callout"><strong>Can Steady lock my iPhone?</strong><p>No — websites can’t lock your phone or block other apps. For an actual app lock, use Apple’s <strong>Guided Access</strong>.</p></div>
+    <div class="help-callout"><strong>Can Steady lock my iPhone?</strong><p>No. Apple’s <strong>Guided Access</strong> locks your iPhone to one app. In Safari it doesn’t lock you to one tab. Open Steady as a Home Screen web app to use Guided Access with just the tracker, without Safari tabs or an address bar.</p></div>
     <ol>
       <li>Open <strong>Settings → Accessibility → Guided Access</strong> and turn it on.</li>
-      <li>Set a Guided Access passcode in <strong>Passcode Settings</strong>.</li>
-      <li>Come back to Steady in Safari, start studying, then triple-click the side button (or Home button).</li>
-      <li>Choose Guided Access if prompted, then tap <strong>Start</strong>. If you’ve used it with Safari before, it may start immediately.</li>
-      <li>To leave, triple-click the button (<strong>double-click on iOS 18 or earlier</strong>), then authenticate. Choose Guided Access if prompted and tap <strong>End</strong>.</li>
+      <li>In <strong>Passcode Settings</strong>, set a Guided Access passcode. You can also enable Face ID or Touch ID.</li>
+      <li>Open Steady in Safari and enter Focus view. Triple-click the <strong>side button</strong> (or the <strong>Home button</strong> on iPhones that have one), then choose Guided Access if prompted.</li>
+      <li>In <strong>Session Settings</strong> (or <strong>Options</strong>), you can set a time limit. Leave Touch on to use the stopwatch. You can circle Safari’s tab and address controls to block taps on them. Tap <strong>Start</strong>; if you’ve used Guided Access with Safari before, it may start immediately using your previous settings.</li>
+      <li>To end using your passcode, triple-click the same button, enter your Guided Access passcode, then tap <strong>End</strong>.</li>
     </ol>
     <p class="subtle">Set this up before your session. Guided Access is controlled by iOS, not Steady.</p>
-    <a class="help-link" href="https://support.apple.com/en-us/111795" target="_blank" rel="noopener noreferrer">Apple’s Guided Access guide ↗</a>
-    <hr><h3>Keep Steady close</h3><p>In Safari, tap Share → Add to Home Screen for quick access. Study history is stored only in this browser on this device, not synced to other devices.</p><button class="primary close-dialog full-width">Got it</button>
+    <a class="help-link" href="https://support.apple.com/guide/iphone/lock-iphone-to-one-app-iph7fad0d10/26/ios/26" target="_blank" rel="noopener noreferrer">Apple’s Guided Access guide ↗</a>
+    <hr><h3>Keep Steady close</h3><p>For an app-like shortcut, in Safari choose <strong>Share → Add to Home Screen</strong>, turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>. Study history is stored locally, not synced to other devices.</p><button class="primary close-dialog full-width">Got it</button>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Delete this session?</h2><p>This removes the entire session from every week it appears in. This can’t be undone.</p><div class="confirm-actions"><button id="cancel-delete" class="secondary">Keep it</button><button id="confirm-delete" class="danger">Delete session</button></div></dialog>
   <div id="focus-screen" class="focus-screen" hidden><button id="exit-focus" class="focus-exit">↙ Back to your space</button><div class="focus-content"><img src="./icon.svg" width="54" height="54" alt=""><p class="eyebrow">JUST YOU AND THE NEXT SMALL STEP</p><h2 id="focus-kind">General study</h2><div id="focus-clock" class="focus-clock" role="timer" aria-label="Focus session elapsed time">00:00:00</div><p id="focus-caption">Nothing else needs your attention right now.</p><button id="focus-toggle" class="primary">Start studying</button><button id="focus-finish" class="focus-finish" hidden>Finish session</button></div><p class="focus-foot">Focus view doesn’t lock your phone. Use iPhone Guided Access to stay in one app.</p></div>
