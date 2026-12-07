@@ -213,12 +213,15 @@ window.addEventListener('storage', event => {
   if (awayFrom !== null && (state.active?.id !== awayId || state.active.runningSince == null)) $('away-dialog').close();
   render();
 });
+let shownSinceSeen = !document.hidden;
+function leftView() { if (shownSinceSeen) markSeen(Date.now(), true); shownSinceSeen = false; }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return markSeen(Date.now(), true);
+  if (document.hidden) return leftView();
+  shownSinceSeen = true;
   if (storageOK) state = readState();
   render(); checkAway(); markSeen(Date.now(), true);
 });
-window.addEventListener('pagehide', () => { if (!document.hidden) markSeen(Date.now(), true); });
+window.addEventListener('pagehide', leftView);
 let lastMinute = '';
 setInterval(() => {
   const now = Date.now(); renderClock(now);
