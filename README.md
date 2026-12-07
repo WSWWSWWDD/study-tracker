@@ -32,3 +32,7 @@ node --check server.mjs
 ## Project
 
 Built with browser-native HTML/CSS/JavaScript and Node’s HTTP server, without runtime dependencies. The server serves only the `public` directory. Use the same production start command for a Devin App deployment. No service worker is registered, to avoid conflicting with Devin preview routing.
+
+## GitHub Pages
+
+The `Verify and publish Steady` workflow tests changes and publishes `public/` on pushes to `main`. Enable **Settings → Pages → Source → GitHub Actions** once. All asset links are relative, so the app works beneath a repository path. Pull requests run checks without deploying. The Pages site is public; study data remains local to each visitor’s browser.
