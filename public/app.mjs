@@ -37,6 +37,7 @@ function act(action) {
   }
   state = next;
   render();
+  markSeen(Date.now(), true);
 }
 function toggle() {
   const now = Date.now();
