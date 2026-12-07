@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState } from './public/model.mjs';
+import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, resizeSegments, manualSegment } from './public/model.mjs';
 
 test('pause, reload, resume and finish preserve elapsed time without counting pauses', () => {
   let state = transition(emptyState(), { type: 'start', kind: 'act' }, 1_000, 'session-1');
@@ -104,4 +104,63 @@ test('journal entries report the start and elapsed time within the selected week
   assert.deepEqual(journalEntry(session, weekBounds(monday, -1)), { session, start: monday - HOUR, elapsed: HOUR });
   assert.deepEqual(journalEntry(session, weekBounds(monday)), { session, start: monday, elapsed: 2 * HOUR });
   assert.equal(journalEntry(session, weekBounds(monday, 1)), null);
+});
+
+test('runaway active timer can be trimmed and saved or discarded', () => {
+  const now = +new Date(2026, 11, 9, 16);
+  let state = transition(emptyState(), { type: 'start', kind: 'general' }, now - 4 * HOUR, 'runaway');
+  const trimmed = transition(state, { type: 'finish', kind: 'act', durationMs: 45 * 60_000 }, now);
+  assert.equal(trimmed.active, null);
+  assert.equal(trimmed.sessions.length, 1);
+  assert.equal(trimmed.sessions[0].kind, 'act');
+  assert.equal(duration(trimmed.sessions[0]), 45 * 60_000);
+  assert.equal(trimmed.sessions[0].segments[0][0], now - 4 * HOUR);
+  assert.ok(validState(trimmed));
+
+  const discarded = transition(state, { type: 'discard' }, now);
+  assert.equal(discarded.active, null);
+  assert.equal(discarded.sessions.length, 0);
+  assert.ok(validState(discarded));
+});
+
+test('editing a finished session switches category, trims runaway time, and keeps order', () => {
+  const now = +new Date(2026, 11, 9, 15);
+  const state = {
+    version: 1,
+    active: null,
+    sessions: [
+      { id: 's1', kind: 'general', segments: [[now - 3 * HOUR, now - 2.5 * HOUR], [now - 2 * HOUR, now]] }
+    ]
+  };
+  const edited = transition(state, { type: 'edit', id: 's1', kind: 'act', durationMs: 45 * 60_000 }, now);
+  assert.equal(edited.sessions[0].kind, 'act');
+  assert.equal(duration(edited.sessions[0]), 45 * 60_000);
+  assert.deepEqual(edited.sessions[0].segments, [[now - 3 * HOUR, now - 2.5 * HOUR], [now - 2 * HOUR, now - 1.75 * HOUR]]);
+  assert.deepEqual(totals(edited, now), { total: 45 * 60_000, act: 45 * 60_000 });
+  assert.ok(validState(edited));
+
+  const extended = transition(edited, { type: 'edit', id: 's1', durationMs: HOUR }, now);
+  assert.equal(duration(extended.sessions[0]), HOUR);
+  assert.ok(validState(extended));
+});
+
+test('adding a manual session updates totals and keeps sessions sorted newest first', () => {
+  const wed = +new Date(2026, 11, 9, 15);
+  const tueSeg = manualSegment('2026-12-08', 90 * 60_000, wed);
+  const wedSeg = manualSegment('2026-12-09', 30 * 60_000, wed);
+  assert.ok(tueSeg && wedSeg);
+  assert.equal(tueSeg[1] - tueSeg[0], 90 * 60_000);
+  assert.equal(wedSeg[1] - wedSeg[0], 30 * 60_000);
+
+  let state = transition(emptyState(), { type: 'add', kind: 'general', start: wedSeg[0], durationMs: 30 * 60_000 }, wed, 'wed');
+  state = transition(state, { type: 'add', kind: 'act', start: tueSeg[0], durationMs: 90 * 60_000 }, wed, 'tue');
+  assert.deepEqual(state.sessions.map(s => s.id), ['wed', 'tue']);
+  assert.deepEqual(totals(state, wed), { total: 2 * HOUR, act: 90 * 60_000 });
+  assert.ok(validState(state));
+});
+
+test('resizeSegments trims from the end and handles empty/invalid inputs safely', () => {
+  assert.deepEqual(resizeSegments([[0, 100], [200, 500]], 150), [[0, 100], [200, 250]]);
+  assert.deepEqual(resizeSegments([], 100), []);
+  assert.deepEqual(resizeSegments([[0, 100]], 0), []);
 });

@@ -18,11 +18,24 @@
   <main>
     <section class="intro"><div><p class="eyebrow">MAKE ROOM FOR WHAT MATTERS</p><h1>A little focus.<br class="mobile-break"> A little further.</h1><p class="intro-copy">One session at a time. You’ve got this.</p></div><span class="weekly-badge"><span></span> YOUR WEEK, YOUR PACE</span></section>
     <div id="storage-warning" class="warning" role="alert" hidden></div>
+    <section class="week-glance" aria-label="This week at a glance">
+      <button type="button" class="glance-pill" data-jump-goals>
+        <div class="glance-head"><span class="mode-dot general"></span><span class="glance-label">All study</span><span id="glance-total-left" class="glance-left">6h left</span></div>
+        <div class="glance-metric"><strong id="glance-total-time">0h 0m</strong><span>/ 6h</span></div>
+        <div class="progress-track"><div id="glance-total-bar"></div></div>
+      </button>
+      <button type="button" class="glance-pill act-pill" data-jump-goals>
+        <div class="glance-head"><span class="mode-dot act"></span><span class="glance-label">ACT</span><span id="glance-act-left" class="glance-left">3h left</span></div>
+        <div class="glance-metric"><strong id="glance-act-time">0h 0m</strong><span>/ 3h</span></div>
+        <div class="progress-track"><div id="glance-act-bar"></div></div>
+      </button>
+    </section>
     <div class="workspace">
       <section class="card timer-card" aria-labelledby="timer-heading">
         <div class="section-top"><h2 id="timer-heading">Time to focus</h2><span id="timer-status" class="status">READY WHEN YOU ARE</span></div>
         <div class="mode-switch" role="group" aria-label="Study category" aria-describedby="timer-caption"><button id="general-mode" aria-pressed="true"><span class="mode-dot general"></span>General study</button><button id="act-mode" aria-pressed="false"><span class="mode-dot act"></span>ACT practice</button></div>
         <div class="timer-face"><div class="orbit"><span class="orbit-leaf" aria-hidden="true">✦</span><p id="session-label" class="small-label">GENERAL STUDY</p><div id="clock" class="clock" role="timer" aria-label="Session elapsed time">00:00:00</div><p id="timer-caption">A fresh start, whenever you’re ready.</p></div></div>
+        <div id="runaway-banner" class="runaway-banner" hidden><span id="runaway-text"></span><button id="adjust-active" type="button" class="secondary small-button">Adjust &amp; save</button></div>
         <div class="timer-actions"><button id="toggle-timer" class="primary"><span aria-hidden="true">▶</span> Start studying</button><button id="finish-timer" class="secondary" hidden>Finish session</button></div>
         <div class="timer-bottom"><span id="save-hint"><span class="tiny-dot"></span> Saved on this device</span><button id="focus-mode" class="text-button"><span aria-hidden="true">⛶</span> Focus view</button></div>
       </section>
@@ -35,7 +48,7 @@
       </section>
     </div>
     <section class="card activity-card" aria-labelledby="activity-heading"><div class="section-top"><div><p class="eyebrow">SMALL EFFORTS ADD UP</p><h2 id="activity-heading">Your week, in minutes</h2></div><div class="legend"><span><i class="general"></i>General</span><span><i class="act"></i>ACT</span></div></div><div id="day-chart" class="day-chart" aria-label="Study time by day"></div><p class="chart-foot">A new week starts Monday, in your local time.</p></section>
-    <section class="sessions-section" aria-labelledby="sessions-heading"><div class="section-top"><h2 id="sessions-heading">Session journal</h2><button id="export" class="text-button">Export backup <span aria-hidden="true">↓</span></button></div><div id="sessions"></div></section>
+    <section class="sessions-section" aria-labelledby="sessions-heading"><div class="section-top"><h2 id="sessions-heading">Session journal</h2><div class="section-actions"><button id="log-manual" type="button" class="secondary small-button">+ Log time</button><button id="export" class="text-button">Export backup <span aria-hidden="true">↓</span></button></div></div><div id="sessions"></div></section>
     <footer><span class="footer-brand">steady.</span><p>Progress, not perfection.</p><span>Your time stays in this browser. Export a backup to keep it.</span></footer>
   </main>
   <dialog id="help-dialog" aria-labelledby="help-title">
@@ -54,6 +67,45 @@
     <hr><h3>Keep Steady close</h3><p>For an app-like shortcut, in Safari choose <strong>Share → Add to Home Screen</strong>, turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>. Study history is stored locally, not synced to other devices.</p><button class="primary close-dialog full-width">Got it</button>
   </dialog>
   <dialog id="confirm-dialog" aria-labelledby="confirm-title"><h2 id="confirm-title">Delete this session?</h2><p>This removes the entire session from every week it appears in. This can’t be undone.</p><div class="confirm-actions"><button id="cancel-delete" class="secondary">Keep it</button><button id="confirm-delete" class="danger">Delete session</button></div></dialog>
+  <dialog id="session-dialog" aria-labelledby="session-dialog-title">
+    <div class="dialog-header"><h2 id="session-dialog-title">Log study session</h2><button type="button" id="close-session-dialog" class="icon-button" aria-label="Close">×</button></div>
+    <p id="session-dialog-hint" class="dialog-hint">Studied without the timer? Add it to your week.</p>
+    <form id="session-form" novalidate>
+      <div class="form-field">
+        <span class="field-label">Category</span>
+        <div class="mode-switch dialog-switch" role="group" aria-label="Session category">
+          <button type="button" id="dialog-general" aria-pressed="true"><span class="mode-dot general"></span>General study</button>
+          <button type="button" id="dialog-act" aria-pressed="false"><span class="mode-dot act"></span>ACT practice</button>
+        </div>
+      </div>
+      <div id="session-date-field" class="form-field">
+        <label class="field-label" for="session-date">Date</label>
+        <input id="session-date" type="date" required>
+      </div>
+      <div class="form-field">
+        <span class="field-label">Duration</span>
+        <div class="duration-inputs">
+          <label class="duration-box"><input id="session-hours" type="number" inputmode="numeric" min="0" max="24" value="0"><span>hours</span></label>
+          <label class="duration-box"><input id="session-minutes" type="number" inputmode="numeric" min="0" max="59" value="30"><span>min</span></label>
+        </div>
+        <div class="preset-chips" role="group" aria-label="Quick durations">
+          <button type="button" class="chip" data-mins="15">15m</button>
+          <button type="button" class="chip" data-mins="30">30m</button>
+          <button type="button" class="chip" data-mins="45">45m</button>
+          <button type="button" class="chip" data-mins="60">1h</button>
+          <button type="button" class="chip" data-mins="90">1h 30m</button>
+        </div>
+      </div>
+      <p id="session-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="session-discard" class="danger-link" hidden>Discard timer</button>
+        <div class="dialog-actions-right">
+          <button type="button" id="session-cancel" class="secondary">Cancel</button>
+          <button type="submit" id="session-save" class="primary">Save session</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
   <div id="focus-screen" class="focus-screen" hidden><button id="exit-focus" class="focus-exit">↙ Back to your space</button><div class="focus-content"><img src="./icon.svg" width="54" height="54" alt=""><p class="eyebrow">JUST YOU AND THE NEXT SMALL STEP</p><h2 id="focus-kind">General study</h2><div id="focus-clock" class="focus-clock" role="timer" aria-label="Focus session elapsed time">00:00:00</div><p id="focus-caption">Nothing else needs your attention right now.</p><button id="focus-toggle" class="primary">Start studying</button><button id="focus-finish" class="focus-finish" hidden>Finish session</button></div><p class="focus-foot">Focus view doesn’t lock your phone. Use iPhone Guided Access to stay in one app.</p></div>
   <div id="toast" class="toast" role="status" hidden></div>
 </body>
