@@ -1,11 +1,15 @@
-import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, clock, friendly, manualSegment } from './model.mjs';
+import { HOUR, emptyState, weekBounds, duration, journalEntry, totals, transition, validState, awayToConfirm, clock, friendly, manualSegment } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const KEY = 'steady-study-v1';
+const SEEN_KEY = 'steady-last-seen', KEPT_KEY = 'steady-away-kept';
 const FOCUS_KEY = 'steady-focus-view';
 let state = emptyState(), selectedKind = 'general', offset = 0, toastTimeout, deleteId, focusReturn;
 let dialogMode = 'add', editId = null, editOriginalDate = '', editOriginalMins = 0, activeDialogId = null, dialogKind = 'general';
-let storageOK = true, corruptStorage = false;
+function parseKept(raw) { try { const kept = JSON.parse(raw); return kept && typeof kept.id === 'string' && Number.isFinite(kept.ms) ? kept : null; } catch { return null; } }
+let kept = null;
+try { kept = parseKept(localStorage.getItem(KEPT_KEY)); } catch {}
+let storageOK = true, corruptStorage = false, lastToggle = 0, lastSeenWrite = 0, awayFrom = null, awayId = null, awayAnswered = false;
 function localDateString(timestamp = Date.now()) {
   const d = new Date(timestamp);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -42,8 +46,12 @@ function act(action) {
   }
   state = next;
   render();
+  markSeen(Date.now(), true);
 }
 function toggle() {
+  const now = Date.now();
+  if (now - lastToggle < 600) return;
+  lastToggle = now;
   if (!state.active) act({ type: 'start', kind: selectedKind });
   else act({ type: state.active.runningSince === null ? 'resume' : 'pause' });
 }
@@ -78,7 +86,8 @@ function renderClock(now = Date.now()) {
   $('toggle-timer').disabled = $('focus-toggle').disabled = corruptStorage;
   $('finish-timer').hidden = $('focus-finish').hidden = !state.active;
   $('finish-timer').disabled = $('focus-finish').disabled = corruptStorage;
-  const showRunaway = Boolean(state.active) && elapsed >= 2 * HOUR;
+  const sinceKept = kept && state.active && kept.id === state.active.id ? elapsed - kept.ms : elapsed;
+  const showRunaway = Boolean(state.active) && sinceKept >= 2 * HOUR && awayFrom === null;
   $('runaway-banner').hidden = !showRunaway;
   if (showRunaway) {
     $('runaway-text').textContent = `Timer is at ${friendly(elapsed)} — forgot to stop?`;
@@ -318,11 +327,66 @@ $('export').addEventListener('click', () => {
   const link = document.createElement('a'); link.href = url; link.download = `steady-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000);
 });
-window.addEventListener('storage', event => { if (event.key === KEY) { state = readState(); render(); } });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (storageOK) state = readState(); render(); } });
+function markSeen(now = Date.now(), force = false) {
+  if (!storageOK || awayFrom !== null || (!force && now - lastSeenWrite < 15_000)) return;
+  lastSeenWrite = now;
+  try { localStorage.setItem(SEEN_KEY, String(now)); } catch {}
+}
+function checkAway() {
+  if (corruptStorage || !storageOK || awayFrom !== null) return;
+  let lastSeen = NaN;
+  try { lastSeen = Number(localStorage.getItem(SEEN_KEY)); } catch {}
+  const away = awayToConfirm(state, lastSeen);
+  if (!away) return;
+  awayFrom = lastSeen; awayId = state.active.id; awayAnswered = false;
+  const left = new Date(lastSeen).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  $('away-copy').textContent = `Your ${state.active.kind === 'act' ? 'ACT practice' : 'general study'} timer kept running for ${friendly(away)} after Steady was last open (${left}). Should that time count?`;
+  $('stop-away').textContent = `Stop it at ${new Date(lastSeen).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+  leaveFocus();
+  $('away-dialog').showModal();
+}
+$('keep-away').addEventListener('click', () => {
+  awayAnswered = true;
+  kept = state.active && state.active.id === awayId ? { id: awayId, ms: duration(state.active, Date.now()) } : null;
+  try { if (kept) localStorage.setItem(KEPT_KEY, JSON.stringify(kept)); } catch {}
+  $('away-dialog').close();
+  renderClock();
+});
+$('stop-away').addEventListener('click', () => {
+  const at = awayFrom, id = awayId;
+  awayAnswered = true;
+  $('away-dialog').close();
+  if (storageOK) state = readState();
+  if (state.active?.id !== id) { render(); return toast('Timer changed in another tab.'); }
+  act({ type: 'pause', at });
+  toast('Time away removed. Resume or finish when you’re ready.');
+});
+$('away-dialog').addEventListener('cancel', event => event.preventDefault());
+$('away-dialog').addEventListener('close', () => { const answered = awayAnswered; awayFrom = awayId = null; if (answered) markSeen(Date.now(), true); });
+window.addEventListener('storage', event => {
+  if (event.key === KEPT_KEY) { kept = parseKept(event.newValue); return renderClock(); }
+  if (event.key === SEEN_KEY && awayFrom !== null && Number(event.newValue) > awayFrom) { awayAnswered = true; return $('away-dialog').close(); }
+  if (event.key !== KEY) return;
+  state = readState();
+  if (awayFrom !== null && (state.active?.id !== awayId || state.active.runningSince == null)) { awayAnswered = true; $('away-dialog').close(); }
+  render();
+});
+let shownSinceSeen = !document.hidden;
+function leftView() { if (shownSinceSeen) markSeen(Date.now(), true); shownSinceSeen = false; }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return leftView();
+  shownSinceSeen = true;
+  if (storageOK) state = readState();
+  render(); checkAway(); markSeen(Date.now(), true);
+});
+window.addEventListener('pagehide', leftView);
 let lastMinute = '';
 setInterval(() => {
   const now = Date.now(); renderClock(now);
+  if (!document.hidden) {
+    if (now - lastSeenWrite > 60_000) checkAway();
+    markSeen(now);
+  }
   const key = `${Math.floor(now / 1000)}-${offset}`;
   if (lastMinute !== key) {
     const range = weekBounds(now, offset);
@@ -339,3 +403,5 @@ try {
   }
 } catch {}
 render();
+checkAway();
+markSeen(Date.now(), true);
